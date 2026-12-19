@@ -86,6 +86,7 @@ export default function App() {
   const saved = useMemo(readSaved, []);
   const [selectedId, setSelectedId] = useState(saved.selectedId);
   const [count, setCount] = useState(saved.count);
+  const countRef = useRef(saved.count);
   const [target, setTarget] = useState(saved.target);
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
@@ -136,17 +137,17 @@ export default function App() {
     utterance.rate = rate; utterance.pitch = .94; utterance.volume = muted ? 0 : 1;
     utterance.onend = () => {
       if (!playingRef.current || pausedRef.current) return;
-      setCount(current => {
-        const next = current + 1;
-        if (next >= target) {
-          playingRef.current = false; setPlaying(false); setPaused(false);
-          setNotice('Your jaap sankalp is complete. May peace stay with you.');
-          if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
-          return target;
-        }
-        return next;
-      });
-      if (playingRef.current) timerRef.current = window.setTimeout(speakNext, 650);
+      const next = Math.min(countRef.current + 1, target);
+      countRef.current = next;
+      setCount(next);
+      if (next >= target) {
+        playingRef.current = false; pausedRef.current = false;
+        setPlaying(false); setPaused(false);
+        setNotice('Your jaap sankalp is complete. May peace stay with you.');
+        if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
+      } else {
+        timerRef.current = window.setTimeout(speakNext, 650);
+      }
     };
     utterance.onerror = event => {
       if (event.error !== 'canceled' && event.error !== 'interrupted') {
@@ -160,7 +161,7 @@ export default function App() {
 
   const start = () => {
     if (!('speechSynthesis' in window)) { setNotice('This browser does not support spoken chanting. Try a recent version of Chrome or Safari.'); return; }
-    if (count >= target) setCount(0);
+    if (countRef.current >= target) { countRef.current = 0; setCount(0); }
     setNotice('');
     window.speechSynthesis.cancel();
     playingRef.current = true; pausedRef.current = false;
@@ -175,8 +176,8 @@ export default function App() {
       pausedRef.current = true; window.speechSynthesis.pause(); setPaused(true);
     }
   };
-  const chooseMantra = id => { stop(); setSelectedId(id); setCount(0); setNotice(''); setShowLibrary(false); };
-  const adjustCount = amount => { setCount(current => Math.max(0, Math.min(100000, current + amount))); setNotice(''); };
+  const chooseMantra = id => { stop(); setSelectedId(id); countRef.current = 0; setCount(0); setNotice(''); setShowLibrary(false); };
+  const adjustCount = amount => { const next = Math.max(0, Math.min(100000, countRef.current + amount)); countRef.current = next; setCount(next); setNotice(''); if (next >= target && playingRef.current) stop(); };
   const progress = Math.min(100, (count / target) * 100);
 
   useEffect(() => () => {
@@ -220,7 +221,7 @@ export default function App() {
       {showLibrary && <div className="mantra-library">{MANTRAS.map(item => <button key={item.id} className={'mantra-option ' + (item.id === selectedId ? 'selected' : '')} onClick={() => chooseMantra(item.id)}><span><b>{item.name}</b><small>{item.script}</small></span><span>{item.id === selectedId ? <Check size={16}/> : '›'}</span></button>)}</div>}
 
       <div className="bottom-tools">
-        <button onClick={() => { stop(); setCount(0); setNotice(''); }}><RotateCcw size={15}/> Reset count</button>
+        <button onClick={() => { stop(); countRef.current = 0; setCount(0); setNotice(''); }}><RotateCcw size={15}/> Reset count</button>
         <button onClick={() => setMuted(v => !v)}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>} {muted ? 'Unmute' : 'Mute voice'}</button>
         <button onClick={() => setShowSettings(v => !v)}><Headphones size={15}/> Voice & target</button>
       </div>
