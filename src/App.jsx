@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Check, Flower2, Headphones, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square, Mic } from 'lucide-react';
+import { AudioLines, Check, Flower2, Headphones, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square } from 'lucide-react';
 
 const MANTRAS = [
   { id: 'sita', name: 'Sita Ram', script: '॥ सीताराम ॥', spoken: 'Sita Ram', subtitle: 'A name filled with love and grace', theme: 'lotus' },
@@ -162,8 +162,8 @@ export default function App() {
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
         if (!result.isFinal) continue;
-        const transcript = Array.from(result).map(item => item.transcript).join(' ');
-        const tokens = transcript.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\\s+/).filter(Boolean);
+        const transcript = result[0]?.transcript || '';
+        const tokens = transcript.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
         const variants = {
           sita: [['sita', 'ram'], ['seeta', 'ram'], ['sita', 'raam'], ['seeta', 'raam']],
           shiva: [['om', 'namah', 'shivaya'], ['om', 'nama', 'shivaya'], ['om', 'namaha', 'shivaya']],
@@ -208,7 +208,11 @@ export default function App() {
         setNotice('Microphone access was blocked. Allow microphone access for this site, then press Play again.');
       } else if (event.error === 'audio-capture') {
         shouldListenRef.current = false;
+        playingRef.current = false;
+        setPlaying(false);
+        setPaused(false);
         setListening(false);
+        try { youtubeFrameRef.current?.pauseVideo?.(); } catch { /* Player may not be ready. */ }
         setNotice('No microphone was detected. Connect or enable a microphone to use automatic counting.');
       }
     };
