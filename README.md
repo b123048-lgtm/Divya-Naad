@@ -1,20 +1,30 @@
 # Divya Naad 🪷
 
-A mobile-first naam jaap and mantra meditation PWA with a continuously animated Canvas atmosphere and spoken mantra playback.
+**A quiet digital space for naam jaap, mantra chanting and mindful moments.**
+
+Divya Naad is a free, mobile-first Progressive Web App (PWA). It combines a calm animated devotional atmosphere with spoken mantra playback and a simple repetition counter.
 
 ## Features
-- Five selectable mantras, including Sita Ram, Om Namah Shivaya and Om Namo Bhagavate Vasudevaya.
-- Ambient animated background with drifting particles, soft light and mandala rings.
-- Repetition counter, configurable jaap target, progress indicator and manual count controls.
+
+- Five selectable mantras: Sita Ram, Om Namah Shivaya, Om Namo Bhagavate Vasudevaya, Hare Krishna and Om Gan Ganapataye Namah.
+- Peaceful animated Canvas background with floating lights, soft glows and mandala-inspired rings.
 - Spoken mantra playback using the browser's built-in Web Speech API.
-- Voice selection and chanting pace controls.
-- Installable PWA with a basic service worker cache.
-- Responsive layout and reduced-motion support.
+- Play, pause, resume and stop controls.
+- Select an installed device voice and adjust chanting pace.
+- Jaap targets: 11, 27, 54, 108, 216 or a custom repetition count.
+- Automatic session completion when the selected target is reached.
+- Manual count adjustment and reset.
+- Saves the selected mantra, count, target and preferences locally on the device.
+- Responsive mobile layout, keyboard focus styles and reduced-motion support.
+- Installable PWA with a service worker for basic app-shell caching.
 
 ## Run locally
+
 Requires Node.js 18 or newer.
 
 ```bash
+git clone https://github.com/b123048-lgtm/Divya-Naad.git
+cd Divya-Naad
 npm install
 npm run dev
 ```
@@ -22,22 +32,35 @@ npm run dev
 Open the local URL printed by Vite.
 
 ## Production build
+
 ```bash
 npm run build
 npm run preview
 ```
 
-## Deploy free
-1. Push this repository to GitHub.
-2. In Cloudflare Pages, choose **Create a project** and connect this repository.
-3. Set build command to `npm run build` and build output directory to `dist`.
-4. Deploy. Cloudflare provides a free `*.pages.dev` address.
+The production files are generated in the `dist` directory.
 
-## Audio note
-The first Play tap starts speech playback. The app uses voices supplied by the device/browser, so voice quality and available languages vary. This initial version does not bundle licensed human devotional recordings. Keep the page open during chanting: mobile browsers can suspend speech when the screen is locked or the app is backgrounded.
+## Free deployment with Cloudflare Pages
 
-## Offline note
-The service worker caches the app shell and same-origin assets after the first visit. Browser speech voices are provided by the operating system and may not be available offline on every device.
+1. Sign in to Cloudflare and open **Workers & Pages**.
+2. Select **Create application → Pages → Connect to Git**.
+3. Choose `b123048-lgtm/Divya-Naad`.
+4. Set the production branch to `main`.
+5. Set the build command to `npm run build` and the output directory to `dist`.
+6. Save and deploy. Cloudflare provides a free `*.pages.dev` address.
 
-## Tech
-React · Vite · CSS · Canvas 2D · Web Speech API · PWA
+## Audio and browser notes
+
+The app uses the voices supplied by the browser and operating system. Voice quality, pronunciation and available languages vary by device; these are synthesized voices, not bundled human devotional recordings. The first Play tap starts speech playback. Keep the page open during chanting because mobile browsers may suspend speech when the screen locks or the app is backgrounded.
+
+## Privacy and saved data
+
+No account or backend is required. Preferences and the current repetition count are stored in the browser's local storage on the device. Clearing site data or using another browser/device will clear or not carry over that local progress.
+
+## Offline support
+
+The service worker caches the app shell and same-origin assets after the first successful visit. Speech synthesis depends on the browser and installed device voices, so chanting audio is not guaranteed to work offline.
+
+## Tech stack
+
+React · Vite · JavaScript · CSS · Canvas 2D · Web Speech API · PWA
