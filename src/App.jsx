@@ -218,7 +218,7 @@ export default function App() {
 
       <div className="bottom-tools">
         <button onClick={() => { stop(); countRef.current = 0; setCount(0); setNotice(''); }}><RotateCcw size={15}/> Reset count</button>
-        <button onClick={() => setShowSettings(v => !v)}><Headphones size={15}/> Voice & target</button>
+        <button onClick={() => setShowSettings(v => !v)}><Headphones size={15}/> Video & target</button>
       </div>
       {showSettings && <section className="settings-panel" aria-label="Chanting settings">
         <div className="settings-title"><span>CHANTING SETTINGS</span><button onClick={() => setShowSettings(false)}>Close</button></div>
