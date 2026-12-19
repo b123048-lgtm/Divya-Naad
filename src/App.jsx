@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Check, Flower2, Headphones, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square } from 'lucide-react';
+import { AudioLines, Check, Flower2, Headphones, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square, Mic } from 'lucide-react';
 
 const MANTRAS = [
   { id: 'sita', name: 'Sita Ram', script: '॥ सीताराम ॥', spoken: 'Sita Ram', subtitle: 'A name filled with love and grace', theme: 'lotus' },
@@ -105,9 +105,12 @@ export default function App() {
   const [target, setTarget] = useState(saved.target);
   const [videoSettings, setVideoSettings] = useState(saved.videoSettings || DEFAULT_VIDEO_SETTINGS);
   const targetRef = useRef(saved.target);
-  const perVideoRef = useRef(videoSettings[saved.selectedId]?.japamsPerVideo || 1);
   targetRef.current = target;
-  perVideoRef.current = videoSettings[selectedId]?.japamsPerVideo || 1;
+  const playingRef = useRef(false);
+  const recognitionRef = useRef(null);
+  const shouldListenRef = useRef(false);
+  const mantraRef = useRef(saved.selectedId);
+  mantraRef.current = selectedId;
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -116,8 +119,114 @@ export default function App() {
   const canvasRef = useRef(null);
   const youtubeFrameRef = useRef(null);
   const [youtubeReady, setYoutubeReady] = useState(false);
+  const [listening, setListening] = useState(false);
   const mantra = useMemo(() => MANTRAS.find(m => m.id === selectedId) || MANTRAS[0], [selectedId]);
   useAmbientCanvas(canvasRef, mantra.theme);
+
+  const stopRecognition = () => {
+    shouldListenRef.current = false;
+    try { recognitionRef.current?.stop(); } catch { /* Recognition may already be stopped. */ }
+    setListening(false);
+  };
+
+  const startRecognition = () => {
+    const recognition = recognitionRef.current;
+    if (!recognition) {
+      setNotice('Automatic counting is not supported in this browser. Please use the latest Google Chrome. You can still use the + button to count manually.');
+      return false;
+    }
+    shouldListenRef.current = true;
+    try {
+      recognition.start();
+      return true;
+    } catch (error) {
+      if (error?.name === 'InvalidStateError') return true;
+      shouldListenRef.current = false;
+      setNotice('Could not start microphone recognition. Please allow microphone access in your browser and try again.');
+      return false;
+    }
+  };
+
+  useEffect(() => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SpeechRecognition) return undefined;
+    const recognition = new SpeechRecognition();
+    recognition.continuous = true;
+    recognition.interimResults = false;
+    recognition.maxAlternatives = 3;
+    recognition.lang = 'en-IN';
+    recognitionRef.current = recognition;
+
+    recognition.onstart = () => setListening(true);
+    recognition.onresult = event => {
+      for (let i = event.resultIndex; i < event.results.length; i += 1) {
+        const result = event.results[i];
+        if (!result.isFinal) continue;
+        const transcript = Array.from(result).map(item => item.transcript).join(' ');
+        const tokens = transcript.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\\s+/).filter(Boolean);
+        const variants = {
+          sita: [['sita', 'ram'], ['seeta', 'ram'], ['sita', 'raam'], ['seeta', 'raam']],
+          shiva: [['om', 'namah', 'shivaya'], ['om', 'nama', 'shivaya'], ['om', 'namaha', 'shivaya']],
+          vishnu: [['om', 'namo', 'bhagavate', 'vasudevaya'], ['om', 'namo', 'bhagawate', 'vasudevaya']],
+          hare: [['hare', 'krishna'], ['hare', 'krish na']],
+          ganesh: [['om', 'gam', 'ganapataye', 'namah'], ['om', 'gan', 'ganapataye', 'namah'], ['om', 'gum', 'ganapataye', 'namah']],
+        };
+        const patterns = variants[mantraRef.current] || [];
+        let matches = 0;
+        for (let position = 0; position < tokens.length; position += 1) {
+          const matched = patterns.some(pattern => pattern.every((token, offset) => tokens[position + offset] === token));
+          if (matched) {
+            matches += 1;
+            const matchedLength = Math.max(...patterns.filter(pattern => pattern.every((token, offset) => tokens[position + offset] === token)).map(pattern => pattern.length));
+            position += matchedLength - 1;
+          }
+        }
+        if (matches > 0) {
+          const next = Math.min(100000, countRef.current + matches);
+          countRef.current = next;
+          setCount(next);
+          if (next >= targetRef.current) {
+            playingRef.current = false;
+            shouldListenRef.current = false;
+            setPlaying(false);
+            setPaused(false);
+            setListening(false);
+            try { youtubeFrameRef.current?.stopVideo?.(); } catch { /* Player may not be ready. */ }
+            setNotice('Your ' + targetRef.current + '-jaap target is complete. ' + matches + ' chant(s) recognised in the final audio segment.');
+          }
+        }
+      }
+    };
+    recognition.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        shouldListenRef.current = false;
+        playingRef.current = false;
+        setPlaying(false);
+        setPaused(false);
+        setListening(false);
+        try { youtubeFrameRef.current?.pauseVideo?.(); } catch { /* Player may not be ready. */ }
+        setNotice('Microphone access was blocked. Allow microphone access for this site, then press Play again.');
+      } else if (event.error === 'audio-capture') {
+        shouldListenRef.current = false;
+        setListening(false);
+        setNotice('No microphone was detected. Connect or enable a microphone to use automatic counting.');
+      }
+    };
+    recognition.onend = () => {
+      setListening(false);
+      if (shouldListenRef.current && playingRef.current) {
+        window.setTimeout(() => {
+          if (!shouldListenRef.current || !playingRef.current) return;
+          try { recognition.start(); } catch { /* A recognition session may still be winding down. */ }
+        }, 350);
+      }
+    };
+    return () => {
+      shouldListenRef.current = false;
+      try { recognition.stop(); } catch { /* Ignore teardown errors. */ }
+      recognitionRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     let disposed = false;
@@ -130,14 +239,12 @@ export default function App() {
         events: {
           onReady: () => setYoutubeReady(true),
           onStateChange: event => {
-            if (event.data === window.YT.PlayerState.PLAYING) { setPlaying(true); setPaused(false); }
-            if (event.data === window.YT.PlayerState.PAUSED) setPaused(true);
+            if (event.data === window.YT.PlayerState.PLAYING) { playingRef.current = true; setPlaying(true); setPaused(false); }
+            if (event.data === window.YT.PlayerState.PAUSED) { playingRef.current = false; setPaused(true); stopRecognition(); }
             if (event.data === window.YT.PlayerState.ENDED) {
-              const next = Math.min(100000, countRef.current + perVideoRef.current);
-              countRef.current = next; setCount(next);
-              if (next >= targetRef.current) {
-                setPlaying(false); setPaused(false);
-                setNotice('Your ' + targetRef.current + '-jaap target is complete. The final video contained ' + perVideoRef.current + ' japam(s), so the recorded total is ' + next + '.');
+              if (countRef.current >= targetRef.current) {
+                playingRef.current = false; setPlaying(false); setPaused(false); stopRecognition();
+                setNotice('Your ' + targetRef.current + '-jaap target is complete.');
                 event.target.stopVideo();
               } else event.target.playVideo();
             }
@@ -168,12 +275,18 @@ export default function App() {
     else youtubeFrameRef.current.stopVideo();
   }, [selectedId, videoSettings, youtubeReady]);
 
-  const stop = () => { youtubeFrameRef.current?.stopVideo?.(); setPlaying(false); setPaused(false); };
+  const stop = () => { playingRef.current = false; stopRecognition(); youtubeFrameRef.current?.stopVideo?.(); setPlaying(false); setPaused(false); };
   const togglePlayback = () => {
     if (!youtubeReady || !youtubeFrameRef.current) { setNotice('The YouTube player is still loading. Please try again in a moment.'); return; }
     if (!getYoutubeVideoId(videoSettings[selectedId]?.url)) { setNotice('Add a valid YouTube video link for this mantra in Chanting Settings.'); setShowSettings(true); return; }
     setNotice('');
-    if (!playing || paused) youtubeFrameRef.current.playVideo(); else youtubeFrameRef.current.pauseVideo();
+    if (!playing || paused) {
+      if (!startRecognition()) return;
+      youtubeFrameRef.current.playVideo();
+    } else {
+      stopRecognition();
+      youtubeFrameRef.current.pauseVideo();
+    }
   };
   const updateVideoSetting = (key, value) => setVideoSettings(current => ({ ...current, [selectedId]: { ...current[selectedId], [key]: value } }));
   const chooseMantra = id => { stop(); setSelectedId(id); countRef.current = 0; setCount(0); setNotice(''); setShowLibrary(false); };
@@ -207,7 +320,7 @@ export default function App() {
         <button className="play-control" onClick={togglePlayback} aria-label={playing ? (paused ? 'Resume chanting' : 'Pause chanting') : 'Start chanting'}>{playing && !paused ? <Pause size={25} fill="currentColor"/> : <Play size={25} fill="currentColor"/>}</button>
         <button className="secondary-control" onClick={() => adjustCount(1)} aria-label="Add one count"><Plus size={17}/></button>
       </div>
-      <p className="player-status"><span className={playing && !paused ? 'status-dot active' : 'status-dot'}/>{playing ? (paused ? 'MUSIC PAUSED' : 'DEVOTIONAL MUSIC PLAYING') : 'TAP PLAY WHEN YOU ARE READY'}</p>
+      <p className="player-status"><span className={listening ? 'status-dot active' : 'status-dot'}/>{listening ? 'MICROPHONE LISTENING · AUTO-COUNT ON' : playing ? (paused ? 'MUSIC PAUSED' : 'DEVOTIONAL MUSIC PLAYING') : 'TAP PLAY WHEN YOU ARE READY'}</p>
       <div className="youtube-player-wrap"><div id="youtube-player" title="Divya Naad devotional music from YouTube" /></div>
 
       <div className="session-actions">
@@ -224,10 +337,9 @@ export default function App() {
         <div className="settings-title"><span>CHANTING SETTINGS</span><button onClick={() => setShowSettings(false)}>Close</button></div>
         <label>Jaap target<select value={TARGETS.includes(target) ? target : 'custom'} onChange={e => { stop(); if (e.target.value !== 'custom') setTarget(Number(e.target.value)); }}><option value="11">11 repetitions</option><option value="27">27 repetitions</option><option value="54">54 repetitions</option><option value="64">64 repetitions</option><option value="108">108 repetitions</option><option value="216">216 repetitions</option><option value="custom">Custom target…</option></select></label>
         <label>YouTube video link for {mantra.name}<input type="url" placeholder="Paste YouTube video or Shorts link" value={videoSettings[selectedId]?.url || ''} onChange={e => updateVideoSetting('url', e.target.value)} /></label>
-        <label>Japams in one complete video<input type="number" min="1" max="1000" step="1" value={videoSettings[selectedId]?.japamsPerVideo || 1} onChange={e => updateVideoSetting('japamsPerVideo', Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} /></label>
-        <p className="settings-note">The counter adds this number only after a full video finishes, then automatically replays it. The session stops after the first complete video that reaches or passes your target. If the target is not divisible by the japams in one video, the final count can go slightly over the target.</p>
+        <p className="settings-note">Automatic counting listens through your device microphone and recognises the selected mantra while the video plays. Keep the speakers audible and place the device where the chanting can be heard clearly. The counter updates when a complete mantra phrase is recognised.</p>
         {!TARGETS.includes(target) && <label>Custom repetitions<input type="number" min="1" max="100000" value={target} onChange={e => { stop(); setTarget(Math.max(1, Math.min(100000, Number(e.target.value) || 1))); }}/></label>}
-        <p className="settings-note">Music is streamed from the YouTube player above. Use its visible controls for volume and playback options. Your mantra, count, target and video links are saved on this device.</p>
+        <p className="settings-note">Microphone access is used only while an automatic Jaap session is running. Recognition is provided by your browser and may require an internet connection. Your mantra, count, target and video links are saved on this device.</p>
       </section>}
       {notice && <p className="notice" role="status">{notice}</p>}
       <p className="gentle-note">Breathe in peace. Breathe out gratitude.</p>
