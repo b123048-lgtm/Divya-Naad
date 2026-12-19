@@ -206,6 +206,14 @@ export default function App() {
         setListening(false);
         try { youtubeFrameRef.current?.pauseVideo?.(); } catch { /* Player may not be ready. */ }
         setNotice('Microphone access was blocked. Allow microphone access for this site, then press Play again.');
+      } else if (event.error === 'network') {
+        shouldListenRef.current = false;
+        playingRef.current = false;
+        setPlaying(false);
+        setPaused(false);
+        setListening(false);
+        try { youtubeFrameRef.current?.pauseVideo?.(); } catch { /* Player may not be ready. */ }
+        setNotice('The browser speech-recognition service is unavailable. Check your internet connection and try again.');
       } else if (event.error === 'audio-capture') {
         shouldListenRef.current = false;
         playingRef.current = false;
@@ -253,7 +261,7 @@ export default function App() {
               } else event.target.playVideo();
             }
           },
-          onError: () => { setPlaying(false); setPaused(false); setNotice('This video cannot be played in the embedded player. Please check the link or choose another YouTube video.'); },
+          onError: () => { playingRef.current = false; setPlaying(false); setPaused(false); stopRecognition(); setNotice('This video cannot be played in the embedded player. Please check the link or choose another YouTube video.'); },
         },
       });
     };
@@ -274,6 +282,8 @@ export default function App() {
   useEffect(() => {
     if (!youtubeReady || !youtubeFrameRef.current) return;
     const videoId = getYoutubeVideoId(videoSettings[selectedId]?.url);
+    playingRef.current = false;
+    stopRecognition();
     setPlaying(false); setPaused(false); setNotice('');
     if (videoId) youtubeFrameRef.current.cueVideoById(videoId);
     else youtubeFrameRef.current.stopVideo();
