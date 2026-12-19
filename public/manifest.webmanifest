@@ -1,0 +1,10 @@
+{
+  "name": "Divya Naad — Naam Jaap",
+  "short_name": "Divya Naad",
+  "description": "A quiet space for naam jaap and mindful moments.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#090d18",
+  "theme_color": "#090d18",
+  "icons": [{ "src": "/lotus.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }]
+}
