@@ -105,7 +105,7 @@ export default function App() {
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selectedId, count, target })); } catch { /* Storage can be unavailable in private browsing. */ }
-  }, [selectedId, count, target, rate, muted]);
+  }, [selectedId, count, target]);
 
   const stop = () => {
     sendYoutubeCommand('stopVideo');
