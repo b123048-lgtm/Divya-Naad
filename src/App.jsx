@@ -172,7 +172,7 @@ export default function App() {
           hare: ['hare krishna', 'hare krishna hare krishna', 'hare krishn'],
           ganesh: ['om gam ganapataye namah', 'om gan ganapataye namah', 'om gum ganapataye namah', 'om ganapataye namah'],
         };
-        const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+        const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' ');
         const phraseOptions = Array.from(result).map(item => normalize(item.transcript || '')).filter(Boolean);
         const patterns = variants[mantraRef.current] || [];
         let matches = 0;
