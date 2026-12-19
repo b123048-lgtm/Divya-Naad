@@ -17,7 +17,7 @@ function getYoutubeVideoId(value) {
   if (!value || typeof value !== 'string') return '';
   try {
     const url = new URL(value.trim());
-    const host = url.hostname.replace(/^www\\./, '').replace(/^m\\./, '');
+    const host = url.hostname.replace(/^www\./, '').replace(/^m\./, '');
     if (host === 'youtu.be') return url.pathname.split('/').filter(Boolean)[0] || '';
     if (host.endsWith('youtube.com')) {
       if (url.pathname === '/watch') return url.searchParams.get('v') || '';
