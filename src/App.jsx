@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AudioLines, Check, Flower2, Headphones, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { AudioLines, Check, Flower2, Minus, Pause, Play, Plus, RotateCcw, Settings2, Square } from 'lucide-react';
 
 const MANTRAS = [
   { id: 'sita', name: 'Sita Ram', script: '॥ सीताराम ॥', spoken: 'Sita Ram', subtitle: 'A name filled with love and grace', theme: 'lotus' },
@@ -19,11 +19,9 @@ function readSaved() {
       selectedId: MANTRAS.some(m => m.id === value.selectedId) ? value.selectedId : 'sita',
       count: Number.isInteger(value.count) && value.count >= 0 ? value.count : 0,
       target: Number.isInteger(value.target) && value.target > 0 ? Math.min(value.target, 100000) : 108,
-      rate: Number.isFinite(value.rate) ? Math.min(1.1, Math.max(.65, value.rate)) : .82,
-      muted: Boolean(value.muted),
     };
   } catch {
-    return { selectedId: 'sita', count: 0, target: 108, rate: .82, muted: false };
+    return { selectedId: 'sita', count: 0, target: 108 };
   }
 }
 
@@ -90,100 +88,50 @@ export default function App() {
   const [target, setTarget] = useState(saved.target);
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
-  const [voice, setVoice] = useState('');
-  const [rate, setRate] = useState(saved.rate);
-  const [muted, setMuted] = useState(saved.muted);
   const [showSettings, setShowSettings] = useState(false);
   const [showLibrary, setShowLibrary] = useState(false);
-  const [voices, setVoices] = useState([]);
   const [notice, setNotice] = useState('');
   const canvasRef = useRef(null);
-  const timerRef = useRef(null);
-  const utteranceRef = useRef(null);
-  const playingRef = useRef(false);
-  const pausedRef = useRef(false);
+  const youtubeFrameRef = useRef(null);
+  const [youtubeReady, setYoutubeReady] = useState(false);
   const mantra = useMemo(() => MANTRAS.find(m => m.id === selectedId) || MANTRAS[0], [selectedId]);
   useAmbientCanvas(canvasRef, mantra.theme);
 
+  const sendYoutubeCommand = (func) => {
+    const frame = youtubeFrameRef.current;
+    if (!frame?.contentWindow || !youtubeReady) return;
+    frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube.com');
+  };
+
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selectedId, count, target, rate, muted })); } catch { /* Storage can be unavailable in private browsing. */ }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selectedId, count, target })); } catch { /* Storage can be unavailable in private browsing. */ }
   }, [selectedId, count, target, rate, muted]);
 
-  useEffect(() => {
-    if (!('speechSynthesis' in window)) return;
-    const load = () => {
-      const available = window.speechSynthesis.getVoices();
-      setVoices(available);
-      setVoice(current => current || available.find(v => /^en-IN/i.test(v.lang))?.name || available.find(v => /^en/i.test(v.lang))?.name || available[0]?.name || '');
-    };
-    load();
-    window.speechSynthesis.addEventListener?.('voiceschanged', load);
-    return () => window.speechSynthesis.removeEventListener?.('voiceschanged', load);
-  }, []);
-
-  const stop = useCallback(() => {
-    playingRef.current = false; pausedRef.current = false;
-    clearTimeout(timerRef.current);
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-    utteranceRef.current = null;
-    setPlaying(false); setPaused(false);
-  }, []);
-
-  const speakNext = useCallback(() => {
-    if (!playingRef.current || pausedRef.current) return;
-    const utterance = new SpeechSynthesisUtterance(mantra.spoken);
-    const selectedVoice = window.speechSynthesis.getVoices().find(v => v.name === voice);
-    if (selectedVoice) utterance.voice = selectedVoice;
-    utterance.rate = rate; utterance.pitch = .94; utterance.volume = muted ? 0 : 1;
-    utterance.onend = () => {
-      if (!playingRef.current || pausedRef.current) return;
-      const next = Math.min(countRef.current + 1, target);
-      countRef.current = next;
-      setCount(next);
-      if (next >= target) {
-        playingRef.current = false; pausedRef.current = false;
-        setPlaying(false); setPaused(false);
-        setNotice('Your jaap sankalp is complete. May peace stay with you.');
-        if (navigator.vibrate) navigator.vibrate([80, 60, 120]);
-      } else {
-        timerRef.current = window.setTimeout(speakNext, 650);
-      }
-    };
-    utterance.onerror = event => {
-      if (event.error !== 'canceled' && event.error !== 'interrupted') {
-        playingRef.current = false; setPlaying(false); setPaused(false);
-        setNotice('Voice playback stopped. Please tap play to try again.');
-      }
-    };
-    utteranceRef.current = utterance;
-    window.speechSynthesis.speak(utterance);
-  }, [mantra, voice, rate, muted, target]);
-
-  const start = () => {
-    if (!('speechSynthesis' in window)) { setNotice('This browser does not support spoken chanting. Try a recent version of Chrome or Safari.'); return; }
-    if (countRef.current >= target) { countRef.current = 0; setCount(0); }
-    setNotice('');
-    window.speechSynthesis.cancel();
-    playingRef.current = true; pausedRef.current = false;
-    setPlaying(true); setPaused(false);
-    timerRef.current = window.setTimeout(speakNext, 120);
+  const stop = () => {
+    sendYoutubeCommand('stopVideo');
+    setPlaying(false);
+    setPaused(false);
   };
   const togglePlayback = () => {
-    if (!playing) { start(); return; }
+    if (!playing) {
+      if (!youtubeReady) { setNotice('The YouTube player is still loading. Please try again in a moment.'); return; }
+      setNotice('');
+      sendYoutubeCommand('playVideo');
+      setPlaying(true);
+      setPaused(false);
+      return;
+    }
     if (paused) {
-      pausedRef.current = false; window.speechSynthesis.resume(); setPaused(false);
+      sendYoutubeCommand('playVideo');
+      setPaused(false);
     } else {
-      pausedRef.current = true; window.speechSynthesis.pause(); setPaused(true);
+      sendYoutubeCommand('pauseVideo');
+      setPaused(true);
     }
   };
   const chooseMantra = id => { stop(); setSelectedId(id); countRef.current = 0; setCount(0); setNotice(''); setShowLibrary(false); };
-  const adjustCount = amount => { const next = Math.max(0, Math.min(100000, countRef.current + amount)); countRef.current = next; setCount(next); setNotice(''); if (next >= target && playingRef.current) stop(); };
+  const adjustCount = amount => { const next = Math.max(0, Math.min(100000, countRef.current + amount)); countRef.current = next; setCount(next); setNotice(''); if (next >= target && playing) stop(); };
   const progress = Math.min(100, (count / target) * 100);
-
-  useEffect(() => () => {
-    clearTimeout(timerRef.current);
-    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
-  }, []);
 
   return <main className="app-shell">
     <canvas className="ambient-canvas" ref={canvasRef} aria-hidden="true" />
@@ -212,7 +160,13 @@ export default function App() {
         <button className="play-control" onClick={togglePlayback} aria-label={playing ? (paused ? 'Resume chanting' : 'Pause chanting') : 'Start chanting'}>{playing && !paused ? <Pause size={25} fill="currentColor"/> : <Play size={25} fill="currentColor"/>}</button>
         <button className="secondary-control" onClick={() => adjustCount(1)} aria-label="Add one count"><Plus size={17}/></button>
       </div>
-      <p className="player-status"><span className={playing && !paused ? 'status-dot active' : 'status-dot'}/>{playing ? (paused ? 'CHANTING PAUSED' : 'CHANTING IN PROGRESS') : count >= target ? 'JAAP TARGET COMPLETED' : 'TAKE A BREATH · BEGIN WHEN READY'}</p>
+      <p className="player-status"><span className={playing && !paused ? 'status-dot active' : 'status-dot'}/>{playing ? (paused ? 'MUSIC PAUSED' : 'DEVOTIONAL MUSIC PLAYING') : 'TAP PLAY WHEN YOU ARE READY'}</p>
+      <div className="youtube-player-wrap">
+        <iframe ref={youtubeFrameRef} title="Divya Naad devotional music from YouTube" width="200" height="200"
+          src={`https://www.youtube.com/embed/BteGkaDRUXg?enablejsapi=1&controls=1&playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
+          allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin"
+          onLoad={() => setYoutubeReady(true)} allowFullScreen />
+      </div>
 
       <div className="session-actions">
         <button className="stop-control" onClick={stop} disabled={!playing}><Square size={13} fill="currentColor"/> Stop session</button>
@@ -222,16 +176,13 @@ export default function App() {
 
       <div className="bottom-tools">
         <button onClick={() => { stop(); countRef.current = 0; setCount(0); setNotice(''); }}><RotateCcw size={15}/> Reset count</button>
-        <button onClick={() => setMuted(v => !v)}>{muted ? <VolumeX size={15}/> : <Volume2 size={15}/>} {muted ? 'Unmute' : 'Mute voice'}</button>
         <button onClick={() => setShowSettings(v => !v)}><Headphones size={15}/> Voice & target</button>
       </div>
       {showSettings && <section className="settings-panel" aria-label="Chanting settings">
         <div className="settings-title"><span>CHANTING SETTINGS</span><button onClick={() => setShowSettings(false)}>Close</button></div>
         <label>Jaap target<select value={TARGETS.includes(target) ? target : 'custom'} onChange={e => { stop(); if (e.target.value !== 'custom') setTarget(Number(e.target.value)); }}><option value="11">11 repetitions</option><option value="27">27 repetitions</option><option value="54">54 repetitions</option><option value="108">108 repetitions</option><option value="216">216 repetitions</option><option value="custom">Custom target…</option></select></label>
         {!TARGETS.includes(target) && <label>Custom repetitions<input type="number" min="1" max="100000" value={target} onChange={e => { stop(); setTarget(Math.max(1, Math.min(100000, Number(e.target.value) || 1))); }}/></label>}
-        <label>Voice<select value={voice} onChange={e => { stop(); setVoice(e.target.value); }}><option value="">Device default</option>{voices.map(v => <option key={v.name + v.lang} value={v.name}>{v.name} · {v.lang}</option>)}</select></label>
-        <label>Chanting pace <span>{rate.toFixed(2)}×</span><input type="range" min=".65" max="1.1" step=".05" value={rate} onChange={e => setRate(Number(e.target.value))}/></label>
-        <p className="settings-note">Your mantra, count, target and preferences are saved on this device. Voice quality depends on the voices installed on your device. Keep this page open while chanting; mobile browsers may pause speech when the screen locks.</p>
+        <p className="settings-note">Music is streamed from the YouTube player above. Use its visible controls for volume and playback options. Your mantra, count and target are saved on this device.</p>
       </section>}
       {notice && <p className="notice" role="status">{notice}</p>}
       <p className="gentle-note">Breathe in peace. Breathe out gratitude.</p>
