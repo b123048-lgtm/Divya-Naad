@@ -30,7 +30,7 @@ function getYoutubeVideoId(value) {
 
 function readSaved() {
   try {
-    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || '{}');
+    const value = JSON.parse(localStorage.getItem(STORAGE_KEY) || localStorage.getItem('divya-naad-preferences-v2') || '{}');
     return {
       selectedId: MANTRAS.some(m => m.id === value.selectedId) ? value.selectedId : 'sita',
       count: Number.isInteger(value.count) && value.count >= 0 ? value.count : 0,
