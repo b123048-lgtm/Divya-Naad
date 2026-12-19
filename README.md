@@ -2,17 +2,18 @@
 
 **A quiet digital space for naam jaap, mantra chanting and mindful moments.**
 
-Divya Naad is a free, mobile-first Progressive Web App (PWA). It combines a calm animated devotional atmosphere with spoken mantra playback and a simple repetition counter.
+Divya Naad is a free, mobile-first Progressive Web App (PWA). It combines a calm animated devotional atmosphere with YouTube devotional video playback and an automatic Japam counter.
 
 ## Features
 
 - Five selectable mantras: Sita Ram, Om Namah Shivaya, Om Namo Bhagavate Vasudevaya, Hare Krishna and Om Gan Ganapataye Namah.
 - Peaceful animated Canvas background with floating lights, soft glows and mandala-inspired rings.
-- Spoken mantra playback using the browser's built-in Web Speech API.
-- Play, pause, resume and stop controls.
-- Select an installed device voice and adjust chanting pace.
-- Jaap targets: 11, 27, 54, 108, 216 or a custom repetition count.
-- Automatic session completion when the selected target is reached.
+- YouTube video or Shorts link configurable separately for each mantra.
+- YouTube IFrame Player API controls for play, pause, resume and stop.
+- Configure how many complete japams are contained in one video.
+- Automatic video replay; the counter increments after each completed video.
+- Jaap targets: 11, 27, 54, 64, 108, 216 or a custom repetition count.
+- Automatic session completion after a completed video reaches or passes the selected target.
 - Manual count adjustment and reset.
 - Saves the selected mantra, count, target and preferences locally on the device.
 - Responsive mobile layout, keyboard focus styles and reduced-motion support.
@@ -51,7 +52,7 @@ The production files are generated in the `dist` directory.
 
 ## Audio and browser notes
 
-The app uses the voices supplied by the browser and operating system. Voice quality, pronunciation and available languages vary by device; these are synthesized voices, not bundled human devotional recordings. The first Play tap starts speech playback. Keep the page open during chanting because mobile browsers may suspend speech when the screen locks or the app is backgrounded.
+The app streams videos through the official YouTube IFrame Player API. Add a video link for each mantra in Chanting Settings and enter the number of complete japams in that video. The app adds that number after each full video and replays it until the target is reached or passed. If the target is not divisible by the number of japams per video, the final count can exceed the target by up to one video's remaining japams. Some YouTube videos may disallow embedding; choose another video if the player reports an error. Keep the page open during chanting because mobile browsers may suspend playback in the background.
 
 ## Privacy and saved data
 
@@ -59,7 +60,7 @@ No account or backend is required. Preferences and the current repetition count 
 
 ## Offline support
 
-The service worker caches the app shell and same-origin assets after the first successful visit. Speech synthesis depends on the browser and installed device voices, so chanting audio is not guaranteed to work offline.
+The service worker caches the app shell and same-origin assets after the first successful visit. YouTube streaming requires an internet connection and is not available offline.
 
 ## Tech stack
 
