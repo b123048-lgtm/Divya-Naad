@@ -9,8 +9,24 @@ const MANTRAS = [
   { id: 'ganesh', name: 'Om Gan Ganapataye Namah', script: 'ॐ गं गणपतये नमः', spoken: 'Om Gam Ganapataye Namah', subtitle: 'A prayer for an auspicious beginning', theme: 'lotus' },
 ];
 
-const STORAGE_KEY = 'divya-naad-preferences-v2';
-const TARGETS = [11, 27, 54, 108, 216];
+const STORAGE_KEY = 'divya-naad-preferences-v3';
+const TARGETS = [11, 27, 54, 64, 108, 216];
+const DEFAULT_VIDEO_SETTINGS = { sita: { url: 'https://www.youtube.com/shorts/BteGkaDRUXg', japamsPerVideo: 1 }, shiva: { url: '', japamsPerVideo: 1 }, vishnu: { url: '', japamsPerVideo: 1 }, hare: { url: '', japamsPerVideo: 1 }, ganesh: { url: '', japamsPerVideo: 1 } };
+
+function getYoutubeVideoId(value) {
+  if (!value || typeof value !== 'string') return '';
+  try {
+    const url = new URL(value.trim());
+    const host = url.hostname.replace(/^www\\./, '').replace(/^m\\./, '');
+    if (host === 'youtu.be') return url.pathname.split('/').filter(Boolean)[0] || '';
+    if (host.endsWith('youtube.com')) {
+      if (url.pathname === '/watch') return url.searchParams.get('v') || '';
+      const parts = url.pathname.split('/').filter(Boolean);
+      if (['shorts', 'embed', 'live'].includes(parts[0])) return parts[1] || '';
+    }
+  } catch { return ''; }
+  return '';
+}
 
 function readSaved() {
   try {
@@ -19,9 +35,10 @@ function readSaved() {
       selectedId: MANTRAS.some(m => m.id === value.selectedId) ? value.selectedId : 'sita',
       count: Number.isInteger(value.count) && value.count >= 0 ? value.count : 0,
       target: Number.isInteger(value.target) && value.target > 0 ? Math.min(value.target, 100000) : 108,
+      videoSettings: Object.fromEntries(MANTRAS.map(m => { const v = value.videoSettings?.[m.id] || {}; return [m.id, { url: typeof v.url === 'string' ? v.url : DEFAULT_VIDEO_SETTINGS[m.id].url, japamsPerVideo: Number.isInteger(v.japamsPerVideo) && v.japamsPerVideo > 0 ? Math.min(v.japamsPerVideo, 1000) : 1 }]; })),
     };
   } catch {
-    return { selectedId: 'sita', count: 0, target: 108 };
+    return { selectedId: 'sita', count: 0, target: 108, videoSettings: DEFAULT_VIDEO_SETTINGS };
   }
 }
 
@@ -86,6 +103,11 @@ export default function App() {
   const [count, setCount] = useState(saved.count);
   const countRef = useRef(saved.count);
   const [target, setTarget] = useState(saved.target);
+  const [videoSettings, setVideoSettings] = useState(saved.videoSettings || DEFAULT_VIDEO_SETTINGS);
+  const targetRef = useRef(saved.target);
+  const perVideoRef = useRef(videoSettings[saved.selectedId]?.japamsPerVideo || 1);
+  targetRef.current = target;
+  perVideoRef.current = videoSettings[selectedId]?.japamsPerVideo || 1;
   const [playing, setPlaying] = useState(false);
   const [paused, setPaused] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
@@ -97,38 +119,63 @@ export default function App() {
   const mantra = useMemo(() => MANTRAS.find(m => m.id === selectedId) || MANTRAS[0], [selectedId]);
   useAmbientCanvas(canvasRef, mantra.theme);
 
-  const sendYoutubeCommand = (func) => {
-    const frame = youtubeFrameRef.current;
-    if (!frame?.contentWindow || !youtubeReady) return;
-    frame.contentWindow.postMessage(JSON.stringify({ event: 'command', func, args: [] }), 'https://www.youtube.com');
-  };
+  useEffect(() => {
+    let disposed = false;
+    const createPlayer = () => {
+      if (disposed || !window.YT?.Player || youtubeFrameRef.current) return;
+      const firstId = getYoutubeVideoId(videoSettings[selectedId]?.url) || getYoutubeVideoId(DEFAULT_VIDEO_SETTINGS.sita.url);
+      youtubeFrameRef.current = new window.YT.Player('youtube-player', {
+        width: '200', height: '200', videoId: firstId,
+        playerVars: { controls: 1, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: () => setYoutubeReady(true),
+          onStateChange: event => {
+            if (event.data === window.YT.PlayerState.PLAYING) { setPlaying(true); setPaused(false); }
+            if (event.data === window.YT.PlayerState.PAUSED) setPaused(true);
+            if (event.data === window.YT.PlayerState.ENDED) {
+              const next = Math.min(100000, countRef.current + perVideoRef.current);
+              countRef.current = next; setCount(next);
+              if (next >= targetRef.current) {
+                setPlaying(false); setPaused(false);
+                setNotice('Your ' + targetRef.current + '-jaap target is complete. The final video contained ' + perVideoRef.current + ' japam(s), so the recorded total is ' + next + '.');
+                event.target.stopVideo();
+              } else event.target.playVideo();
+            }
+          },
+          onError: () => { setPlaying(false); setPaused(false); setNotice('This video cannot be played in the embedded player. Please check the link or choose another YouTube video.'); },
+        },
+      });
+    };
+    if (window.YT?.Player) createPlayer();
+    else {
+      let script = document.querySelector('script[src="https://www.youtube.com/iframe_api"]');
+      if (!script) { script = document.createElement('script'); script.src = 'https://www.youtube.com/iframe_api'; document.head.appendChild(script); }
+      const previous = window.onYouTubeIframeAPIReady;
+      window.onYouTubeIframeAPIReady = () => { previous?.(); createPlayer(); };
+    }
+    return () => { disposed = true; };
+  }, []);
 
   useEffect(() => {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selectedId, count, target })); } catch { /* Storage can be unavailable in private browsing. */ }
-  }, [selectedId, count, target]);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selectedId, count, target, videoSettings })); } catch { /* Storage can be unavailable in private browsing. */ }
+  }, [selectedId, count, target, videoSettings]);
 
-  const stop = () => {
-    sendYoutubeCommand('stopVideo');
-    setPlaying(false);
-    setPaused(false);
-  };
+  useEffect(() => {
+    if (!youtubeReady || !youtubeFrameRef.current) return;
+    const videoId = getYoutubeVideoId(videoSettings[selectedId]?.url);
+    setPlaying(false); setPaused(false); setNotice('');
+    if (videoId) youtubeFrameRef.current.cueVideoById(videoId);
+    else youtubeFrameRef.current.stopVideo();
+  }, [selectedId, videoSettings, youtubeReady]);
+
+  const stop = () => { youtubeFrameRef.current?.stopVideo?.(); setPlaying(false); setPaused(false); };
   const togglePlayback = () => {
-    if (!playing) {
-      if (!youtubeReady) { setNotice('The YouTube player is still loading. Please try again in a moment.'); return; }
-      setNotice('');
-      sendYoutubeCommand('playVideo');
-      setPlaying(true);
-      setPaused(false);
-      return;
-    }
-    if (paused) {
-      sendYoutubeCommand('playVideo');
-      setPaused(false);
-    } else {
-      sendYoutubeCommand('pauseVideo');
-      setPaused(true);
-    }
+    if (!youtubeReady || !youtubeFrameRef.current) { setNotice('The YouTube player is still loading. Please try again in a moment.'); return; }
+    if (!getYoutubeVideoId(videoSettings[selectedId]?.url)) { setNotice('Add a valid YouTube video link for this mantra in Chanting Settings.'); setShowSettings(true); return; }
+    setNotice('');
+    if (!playing || paused) youtubeFrameRef.current.playVideo(); else youtubeFrameRef.current.pauseVideo();
   };
+  const updateVideoSetting = (key, value) => setVideoSettings(current => ({ ...current, [selectedId]: { ...current[selectedId], [key]: value } }));
   const chooseMantra = id => { stop(); setSelectedId(id); countRef.current = 0; setCount(0); setNotice(''); setShowLibrary(false); };
   const adjustCount = amount => { const next = Math.max(0, Math.min(100000, countRef.current + amount)); countRef.current = next; setCount(next); setNotice(''); if (next >= target && playing) stop(); };
   const progress = Math.min(100, (count / target) * 100);
@@ -161,12 +208,7 @@ export default function App() {
         <button className="secondary-control" onClick={() => adjustCount(1)} aria-label="Add one count"><Plus size={17}/></button>
       </div>
       <p className="player-status"><span className={playing && !paused ? 'status-dot active' : 'status-dot'}/>{playing ? (paused ? 'MUSIC PAUSED' : 'DEVOTIONAL MUSIC PLAYING') : 'TAP PLAY WHEN YOU ARE READY'}</p>
-      <div className="youtube-player-wrap">
-        <iframe ref={youtubeFrameRef} title="Divya Naad devotional music from YouTube" width="200" height="200"
-          src={`https://www.youtube.com/embed/BteGkaDRUXg?enablejsapi=1&controls=1&playsinline=1&rel=0&origin=${encodeURIComponent(window.location.origin)}`}
-          allow="autoplay; encrypted-media; picture-in-picture" referrerPolicy="strict-origin-when-cross-origin"
-          onLoad={() => setYoutubeReady(true)} allowFullScreen />
-      </div>
+      <div className="youtube-player-wrap"><div id="youtube-player" title="Divya Naad devotional music from YouTube" /></div>
 
       <div className="session-actions">
         <button className="stop-control" onClick={stop} disabled={!playing}><Square size={13} fill="currentColor"/> Stop session</button>
@@ -180,9 +222,12 @@ export default function App() {
       </div>
       {showSettings && <section className="settings-panel" aria-label="Chanting settings">
         <div className="settings-title"><span>CHANTING SETTINGS</span><button onClick={() => setShowSettings(false)}>Close</button></div>
-        <label>Jaap target<select value={TARGETS.includes(target) ? target : 'custom'} onChange={e => { stop(); if (e.target.value !== 'custom') setTarget(Number(e.target.value)); }}><option value="11">11 repetitions</option><option value="27">27 repetitions</option><option value="54">54 repetitions</option><option value="108">108 repetitions</option><option value="216">216 repetitions</option><option value="custom">Custom target…</option></select></label>
+        <label>Jaap target<select value={TARGETS.includes(target) ? target : 'custom'} onChange={e => { stop(); if (e.target.value !== 'custom') setTarget(Number(e.target.value)); }}><option value="11">11 repetitions</option><option value="27">27 repetitions</option><option value="54">54 repetitions</option><option value="64">64 repetitions</option><option value="108">108 repetitions</option><option value="216">216 repetitions</option><option value="custom">Custom target…</option></select></label>
+        <label>YouTube video link for {mantra.name}<input type="url" placeholder="Paste YouTube video or Shorts link" value={videoSettings[selectedId]?.url || ''} onChange={e => updateVideoSetting('url', e.target.value)} /></label>
+        <label>Japams in one complete video<input type="number" min="1" max="1000" step="1" value={videoSettings[selectedId]?.japamsPerVideo || 1} onChange={e => updateVideoSetting('japamsPerVideo', Math.max(1, Math.min(1000, Number(e.target.value) || 1)))} /></label>
+        <p className="settings-note">The counter adds this number only after a full video finishes, then automatically replays it. The session stops after the first complete video that reaches or passes your target. If the target is not divisible by the japams in one video, the final count can go slightly over the target.</p>
         {!TARGETS.includes(target) && <label>Custom repetitions<input type="number" min="1" max="100000" value={target} onChange={e => { stop(); setTarget(Math.max(1, Math.min(100000, Number(e.target.value) || 1))); }}/></label>}
-        <p className="settings-note">Music is streamed from the YouTube player above. Use its visible controls for volume and playback options. Your mantra, count and target are saved on this device.</p>
+        <p className="settings-note">Music is streamed from the YouTube player above. Use its visible controls for volume and playback options. Your mantra, count, target and video links are saved on this device.</p>
       </section>}
       {notice && <p className="notice" role="status">{notice}</p>}
       <p className="gentle-note">Breathe in peace. Breathe out gratitude.</p>
