@@ -120,6 +120,7 @@ export default function App() {
   const youtubeFrameRef = useRef(null);
   const [youtubeReady, setYoutubeReady] = useState(false);
   const [listening, setListening] = useState(false);
+  const [lastHeard, setLastHeard] = useState('');
   const mantra = useMemo(() => MANTRAS.find(m => m.id === selectedId) || MANTRAS[0], [selectedId]);
   useAmbientCanvas(canvasRef, mantra.theme);
 
@@ -152,7 +153,7 @@ export default function App() {
     if (!SpeechRecognition) return undefined;
     const recognition = new SpeechRecognition();
     recognition.continuous = true;
-    recognition.interimResults = false;
+    recognition.interimResults = true;
     recognition.maxAlternatives = 3;
     recognition.lang = 'en-IN';
     recognitionRef.current = recognition;
@@ -161,24 +162,24 @@ export default function App() {
     recognition.onresult = event => {
       for (let i = event.resultIndex; i < event.results.length; i += 1) {
         const result = event.results[i];
+        const transcript = Array.from(result).map(item => item.transcript || '').join(' | ').trim();
+        if (transcript) setLastHeard(transcript.slice(0, 180));
         if (!result.isFinal) continue;
-        const transcript = result[0]?.transcript || '';
-        const tokens = transcript.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().split(/\s+/).filter(Boolean);
         const variants = {
-          sita: [['sita', 'ram'], ['seeta', 'ram'], ['sita', 'raam'], ['seeta', 'raam']],
-          shiva: [['om', 'namah', 'shivaya'], ['om', 'nama', 'shivaya'], ['om', 'namaha', 'shivaya']],
-          vishnu: [['om', 'namo', 'bhagavate', 'vasudevaya'], ['om', 'namo', 'bhagawate', 'vasudevaya']],
-          hare: [['hare', 'krishna'], ['hare', 'krish na']],
-          ganesh: [['om', 'gam', 'ganapataye', 'namah'], ['om', 'gan', 'ganapataye', 'namah'], ['om', 'gum', 'ganapataye', 'namah']],
+          sita: ['sita ram', 'seeta ram', 'sita raam', 'seeta raam', 'sita rama', 'seeta rama', 'shri ram', 'shree ram'],
+          shiva: ['om namah shivaya', 'om nama shivaya', 'om namaha shivaya', 'om namah shivay'],
+          vishnu: ['om namo bhagavate vasudevaya', 'om namo bhagawate vasudevaya', 'om namo bhagavate basudevaya'],
+          hare: ['hare krishna', 'hare krishna hare krishna', 'hare krishn'],
+          ganesh: ['om gam ganapataye namah', 'om gan ganapataye namah', 'om gum ganapataye namah', 'om ganapataye namah'],
         };
+        const normalize = value => value.toLowerCase().normalize('NFD').replace(/[\\u0300-\\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\\s+/g, ' ');
+        const phraseOptions = Array.from(result).map(item => normalize(item.transcript || '')).filter(Boolean);
         const patterns = variants[mantraRef.current] || [];
         let matches = 0;
-        for (let position = 0; position < tokens.length; position += 1) {
-          const matched = patterns.some(pattern => pattern.every((token, offset) => tokens[position + offset] === token));
-          if (matched) {
-            matches += 1;
-            const matchedLength = Math.max(...patterns.filter(pattern => pattern.every((token, offset) => tokens[position + offset] === token)).map(pattern => pattern.length));
-            position += matchedLength - 1;
+        for (const phrase of phraseOptions) {
+          for (const pattern of patterns) {
+            const occurrences = phrase.split(pattern).length - 1;
+            matches = Math.max(matches, occurrences);
           }
         }
         if (matches > 0) {
@@ -206,6 +207,8 @@ export default function App() {
         setListening(false);
         try { youtubeFrameRef.current?.pauseVideo?.(); } catch { /* Player may not be ready. */ }
         setNotice('Microphone access was blocked. Allow microphone access for this site, then press Play again.');
+      } else if (event.error === 'no-speech') {
+        setListening(false);
       } else if (event.error === 'network') {
         shouldListenRef.current = false;
         playingRef.current = false;
@@ -335,6 +338,7 @@ export default function App() {
         <button className="secondary-control" onClick={() => adjustCount(1)} aria-label="Add one count"><Plus size={17}/></button>
       </div>
       <p className="player-status"><span className={listening ? 'status-dot active' : 'status-dot'}/>{listening ? 'MICROPHONE LISTENING · AUTO-COUNT ON' : playing ? (paused ? 'MUSIC PAUSED' : 'DEVOTIONAL MUSIC PLAYING') : 'TAP PLAY WHEN YOU ARE READY'}</p>
+      {listening && <p className="settings-note" aria-live="polite">Heard: {lastHeard || 'Listening for the mantra…'}</p>}
       <div className="youtube-player-wrap"><div id="youtube-player" title="Divya Naad devotional music from YouTube" /></div>
 
       <div className="session-actions">
